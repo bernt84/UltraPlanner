@@ -1,0 +1,1506 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Beam Coverage — PAUT / UT</title>
+<style>
+:root{
+  --bg:#0d1117; --panel:#161b22; --panel2:#1c2330; --line:#2a3340;
+  --ink:#e6edf3; --dim:#8b97a6; --faint:#5a6675;
+  --metal:#3a4452; --metal2:#2b333f;
+  --beam:#36c6f4; --beam2:#1a8fc0;
+  --weld:#f0a23b; --cov:#3fd07f; --miss:#ff5470;
+  --accent:#36c6f4;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
+  font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:13px}
+.app{display:flex;height:100vh;overflow:hidden}
+.side{width:330px;min-width:330px;background:var(--panel);border-right:1px solid var(--line);
+  overflow-y:auto;padding:0 0 40px}
+.main{flex:1;display:flex;flex-direction:column;min-width:0}
+.head{padding:14px 18px;border-bottom:1px solid var(--line);background:var(--panel)}
+.head h1{margin:0;font-size:15px;letter-spacing:.5px;font-weight:600}
+.head h1 span{color:var(--accent)}
+.head p{margin:3px 0 0;color:var(--dim);font-size:11px}
+.canvas-wrap{flex:1;position:relative;background:
+  radial-gradient(circle at 50% 40%,#10161f 0,#0a0e14 100%);overflow:hidden}
+canvas{display:block;width:100%;height:100%}
+.legend{position:absolute;top:12px;right:14px;background:rgba(13,17,23,.82);
+  border:1px solid var(--line);border-radius:6px;padding:9px 11px;font-size:11px;backdrop-filter:blur(4px)}
+.legend div{display:flex;align-items:center;gap:7px;margin:3px 0;color:var(--dim)}
+.sw{width:13px;height:4px;border-radius:2px}
+.readout{position:absolute;left:14px;bottom:12px;background:rgba(13,17,23,.82);
+  border:1px solid var(--line);border-radius:6px;padding:10px 13px;font-size:11px;backdrop-filter:blur(4px);min-width:200px}
+.readout b{color:var(--ink);font-weight:600}
+.readout .row{display:flex;justify-content:space-between;gap:14px;margin:2px 0;color:var(--dim)}
+.readout .big{font-size:20px;font-weight:700;letter-spacing:.5px}
+.sec{border-bottom:1px solid var(--line)}
+.sec>summary{list-style:none;cursor:pointer;padding:11px 16px;font-size:11px;
+  letter-spacing:1.2px;text-transform:uppercase;color:var(--dim);
+  display:flex;justify-content:space-between;align-items:center;user-select:none}
+.sec>summary::-webkit-details-marker{display:none}
+.sec>summary::after{content:"▸";color:var(--faint);transition:transform .15s}
+.sec[open]>summary::after{transform:rotate(90deg)}
+.sec[open]>summary{color:var(--accent);background:var(--panel2)}
+.body{padding:6px 16px 16px}
+label.f{display:block;margin:11px 0 4px;color:var(--dim);font-size:11px;letter-spacing:.3px}
+.val{color:var(--accent);font-weight:600;float:right}
+input[type=range]{width:100%;accent-color:var(--accent);height:4px;margin:2px 0}
+input[type=number],select{width:100%;background:var(--panel2);border:1px solid var(--line);
+  color:var(--ink);padding:6px 8px;border-radius:5px;font-family:inherit;font-size:12px}
+.seg{display:flex;gap:4px;margin-top:4px;flex-wrap:wrap}
+.seg button{flex:1;min-width:60px;background:var(--panel2);border:1px solid var(--line);
+  color:var(--dim);padding:7px 4px;border-radius:5px;cursor:pointer;font-family:inherit;font-size:11px}
+.seg button.on{background:var(--beam2);border-color:var(--beam);color:#fff}
+.seg button:hover{border-color:var(--faint)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.chk{display:flex;align-items:center;gap:8px;margin:7px 0;cursor:pointer;color:var(--dim)}
+.chk input{accent-color:var(--accent);width:15px;height:15px}
+.note{color:var(--faint);font-size:10px;line-height:1.5;margin-top:8px}
+.tag{display:inline-block;font-size:9px;padding:1px 6px;border-radius:8px;
+  background:var(--metal2);color:var(--dim);margin-left:6px;letter-spacing:.5px}
+.cov-bar{height:7px;background:var(--metal2);border-radius:4px;overflow:hidden;margin-top:5px}
+.cov-bar i{display:block;height:100%;background:var(--cov);transition:width .2s}
+.warn{color:var(--miss)}
+
+/* mobile toggle button */
+.panelBtn{display:none;position:fixed;z-index:30;top:10px;left:10px;
+  background:var(--beam2);border:1px solid var(--beam);color:#fff;
+  padding:9px 14px;border-radius:7px;font-family:inherit;font-size:13px;
+  font-weight:600;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.5)}
+.scrim{display:none}
+
+@media (max-width:760px){
+  .app{flex-direction:column}
+  .panelBtn{display:block}
+  .side{position:fixed;top:0;left:0;height:100vh;z-index:25;
+    width:88vw;max-width:360px;transform:translateX(-100%);
+    transition:transform .22s ease;box-shadow:6px 0 24px rgba(0,0,0,.55)}
+  .app.open .side{transform:translateX(0)}
+  .app.open .scrim{display:block;position:fixed;inset:0;z-index:20;
+    background:rgba(0,0,0,.5)}
+  .main{flex:1;min-height:0}
+  .canvas-wrap{min-height:0}
+  .head{padding-left:64px}
+  .legend{top:8px;right:8px;font-size:10px;padding:7px 9px}
+  .readout{left:8px;bottom:8px;font-size:10px;min-width:160px;padding:8px 10px}
+  .readout .big{font-size:17px}
+}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <button class="panelBtn" id="panelBtn">☰ Indstillinger</button>
+  <div class="scrim" id="scrim"></div>
+  <aside class="side">
+    <div class="head">
+      <h1><span>◢</span> Beam Coverage</h1>
+      <p>PAUT &amp; UT dækningssimulator · tværsnit</p>
+      <div style="display:flex;gap:6px;margin-top:10px">
+        <button id="reportPdfBtn" style="flex:1;background:var(--cov);
+          border:none;color:#0a1f12;padding:9px;border-radius:6px;font-family:inherit;
+          font-weight:700;font-size:12px;cursor:pointer;letter-spacing:.3px">🖨 PDF / print</button>
+        <button id="reportWordBtn" style="flex:1;background:#2b5797;
+          border:none;color:#fff;padding:9px;border-radius:6px;font-family:inherit;
+          font-weight:700;font-size:12px;cursor:pointer;letter-spacing:.3px">⬇ Word</button>
+      </div>
+    </div>
+
+    <details class="sec" open>
+      <summary>Geometri</summary>
+      <div class="body">
+        <label class="f">Samlingstype</label>
+        <div class="seg" id="geom">
+          <button data-g="plate" class="on">Plade</button>
+          <button data-g="pipe">Rør</button>
+          <button data-g="tjoint">T-samling</button>
+        </div>
+
+        <label class="f">Godstykkelse t <span class="val" id="tV">25 mm</span></label>
+        <input type="range" id="t" min="5" max="80" value="25" step="1">
+
+        <div id="pipeBox" style="display:none">
+          <label class="f">Udvendig diameter OD <span class="val" id="odV">219 mm</span></label>
+          <input type="range" id="od" min="40" max="900" value="219" step="1">
+        </div>
+
+        <label class="f">Fugevinkel (total) <span class="val" id="bevV">60°</span></label>
+        <input type="range" id="bev" min="0" max="90" value="60" step="1">
+
+        <label class="f">Rodåbning / land <span class="val" id="rootV">2 mm</span></label>
+        <input type="range" id="root" min="0" max="10" value="2" step="0.5">
+
+        <div id="tjointBox" style="display:none">
+          <label class="f">Stiver-tykkelse <span class="val" id="stiffV">15 mm</span></label>
+          <input type="range" id="stiff" min="5" max="60" value="15" step="1">
+        </div>
+
+        <label class="chk" style="margin-top:8px"><input type="checkbox" id="capOn" checked> Cap (svejsehøjde over plade)</label>
+        <div id="capBox">
+          <label class="f">Cap-højde <span class="val" id="capHV">2 mm</span></label>
+          <input type="range" id="capH" min="0.5" max="6" value="2" step="0.5">
+          <label class="f">Cap-margin ud over fuge <span class="val" id="capMV">1 mm</span></label>
+          <input type="range" id="capM" min="0" max="8" value="1" step="0.5">
+        </div>
+        <label class="chk" style="margin-top:8px"><input type="checkbox" id="rootOn" checked> Rod-gennemtrængning (under plade)</label>
+        <div id="rootBox">
+          <label class="f">Rod-højde <span class="val" id="rootHV">1,5 mm</span></label>
+          <input type="range" id="rootH" min="0.5" max="5" value="1.5" step="0.5">
+        </div>
+        <p class="note">Cap-bredden følger fugeåbningen + margin. Proben kan ikke køre hen over cap'en — minimum-offset begrænses automatisk.</p>
+      </div>
+    </details>
+
+    <details class="sec" open>
+      <summary>Metode</summary>
+      <div class="body">
+        <div class="seg" id="mode">
+          <button data-m="paut" class="on">PAUT</button>
+          <button data-m="ut">UT konv.</button>
+        </div>
+
+        <div id="pautPanel">
+          <label class="f">Scantype</label>
+          <div class="seg" id="scan">
+            <button data-s="sscan" class="on">S-scan</button>
+            <button data-s="escan">E-scan</button>
+            <button data-s="tfm">TFM</button>
+          </div>
+
+          <div id="sscanBox">
+            <label class="f">Vinkelområde <span class="val" id="angR">40–70°</span></label>
+            <div class="grid2">
+              <input type="number" id="a1" value="40" min="0" max="85">
+              <input type="number" id="a2" value="70" min="5" max="89">
+            </div>
+            <label class="f">Vinkelstep <span class="val" id="stepV">1°</span></label>
+            <input type="range" id="step" min="1" max="5" value="1" step="1">
+          </div>
+
+          <div id="escanBox" style="display:none">
+            <label class="f">Brydningsvinkel <span class="val" id="escA">60°</span></label>
+            <input type="range" id="escAng" min="35" max="80" value="60" step="1">
+            <label class="f">Raster-step (overflade) <span class="val" id="rastV">1 mm</span></label>
+            <input type="range" id="rast" min="0.5" max="5" value="1" step="0.5">
+          </div>
+
+          <div id="tfmBox" style="display:none">
+            <label class="f">Zone-bredde <span class="val" id="tfmwV">30 mm</span></label>
+            <input type="range" id="tfmw" min="10" max="60" value="30" step="1">
+            <label class="f">Zone-dybde <span class="val" id="tfmdV">fuld t</span></label>
+            <input type="range" id="tfmd" min="20" max="100" value="100" step="5">
+            <p class="note">TFM-zonen rekonstruerer hele volumen i FMC-aperturen — vist som fyldt rekonstruktionsfelt frem for enkeltstråler.</p>
+          </div>
+        </div>
+
+        <div id="utPanel" style="display:none">
+          <label class="f">Probe-vinkel</label>
+          <div class="seg" id="utAngSeg">
+            <button data-a="0">0°</button>
+            <button data-a="45" class="on">45°</button>
+            <button data-a="60">60°</button>
+            <button data-a="70">70°</button>
+          </div>
+          <p class="note">Stråle-divergens beregnes nu fysisk ud fra krystaldiameter + frekvens (se Akustik). Ingen manuel divergens nødvendig.</p>
+        </div>
+
+        <label class="f">Materiale (lydhastighed, transversal)</label>
+        <select id="mat">
+          <option value="3240">Stål — 3240 m/s</option>
+          <option value="3130">Austenitisk RF 3130 m/s</option>
+          <option value="3080">Aluminium 3080 m/s</option>
+          <option value="2160">Inconel 2160 m/s</option>
+        </select>
+      </div>
+    </details>
+
+    <details class="sec" open>
+      <summary>Probe</summary>
+      <div class="body">
+        <label class="f">Vælg probe</label>
+        <select id="probe"></select>
+        <p class="note" id="probeNote"></p>
+
+        <div id="customProbe" style="display:none">
+          <label class="f">Probe-navn</label>
+          <input type="text" id="cpName" placeholder="Egen probe" value="Egen probe">
+          <div class="grid2">
+            <div>
+              <label class="f">Frekvens (MHz)</label>
+              <input type="number" id="cpFreq" value="5" min="0.5" max="20" step="0.5">
+            </div>
+            <div>
+              <label class="f">Type</label>
+              <select id="cpType">
+                <option value="paut">PAUT array</option>
+                <option value="ut">UT enkelt</option>
+              </select>
+            </div>
+          </div>
+          <div id="cpPautRow">
+            <div class="grid2">
+              <div><label class="f">Elementer (total)</label><input type="number" id="cpEl" value="64" min="8" max="128" step="1"></div>
+              <div><label class="f">Pitch (mm)</label><input type="number" id="cpPitch" value="0.6" min="0.1" max="2" step="0.05"></div>
+            </div>
+          </div>
+          <div id="cpUtRow" style="display:none">
+            <label class="f">Krystaldiameter (mm)</label>
+            <input type="number" id="cpDia" value="12" min="3" max="40" step="0.5">
+          </div>
+          <p class="note">Værdierne bruges direkte i lydfelt-beregningen.</p>
+        </div>
+      </div>
+    </details>
+
+    <details class="sec" open>
+      <summary>Akustik / lydfelt</summary>
+      <div class="body">
+        <label class="f">Frekvens <span class="val" id="freqV">5,0 MHz</span></label>
+        <input type="range" id="freq" min="1" max="15" value="5" step="0.5">
+
+        <div id="apPaut">
+          <label class="f">Aktive elementer (apertur) <span class="val" id="elV">16</span></label>
+          <input type="range" id="el" min="8" max="64" value="16" step="1">
+          <label class="f">Pitch <span class="val" id="pitchV">0,60 mm</span></label>
+          <input type="range" id="pitch" min="0.2" max="1.2" value="0.6" step="0.05">
+          <p class="note" id="apNote">Apertur D = aktive elementer × pitch.</p>
+        </div>
+
+        <div id="apUt" style="display:none">
+          <label class="f">Krystaldiameter D <span class="val" id="diaV">12 mm</span></label>
+          <input type="range" id="dia" min="3" max="40" value="12" step="0.5">
+          <p class="note">Konventionel enkeltkrystal-probe: aperturen er krystallens diameter.</p>
+        </div>
+
+        <label class="f">Felt-grænse</label>
+        <div class="seg" id="dbSeg">
+          <button data-db="6" class="on">−6 dB</button>
+          <button data-db="12">−12 dB</button>
+          <button data-db="20">−20 dB</button>
+        </div>
+        <p class="note" id="acNote"></p>
+      </div>
+    </details>
+
+    <details class="sec" open>
+      <summary>Probe-position</summary>
+      <div class="body">
+        <label class="f">Wedge-offset fra fugecenter <span class="val" id="offV">20 mm</span></label>
+        <input type="range" id="off" min="0" max="160" value="20" step="1">
+        <p class="note">💡 Træk proben direkte i tegningen for at flytte den frem/tilbage.</p>
+        <label class="f">Side</label>
+        <div class="seg" id="sideSeg">
+          <button data-side="L" class="on">Venstre</button>
+          <button data-side="R">Højre</button>
+          <button data-side="both">Begge</button>
+        </div>
+        <label class="f">Skip <span class="val" id="skipV">½ + 1 (full)</span></label>
+        <input type="range" id="skip" min="0" max="2" value="1" step="1">
+        <p class="note">0 = direkte (½ skip) · 1 = 1. hop (full skip) · 2 = 2. hop. Stråler reflekteres i bagvæg/overflade som vist.</p>
+
+        <label class="chk" style="margin-top:10px"><input type="checkbox" id="sweep"> Sweep — fysisk skanning af proben (raster)</label>
+        <p class="note" id="sweepCtx"></p>
+        <div id="sweepBox" style="display:none">
+          <label class="f">Sweep-længde <span class="val" id="swrV">30 mm</span></label>
+          <input type="range" id="swr" min="10" max="100" value="30" step="5">
+          <p class="note">Proben køres frem/tilbage over denne længde, og den samlede dækning vises som summen af positionerne.</p>
+        </div>
+      </div>
+    </details>
+
+    <details class="sec" open>
+      <summary>Visning</summary>
+      <div class="body">
+        <label class="chk"><input type="checkbox" id="vCov" checked> Dækningsgrad (root/cap/volumen %)</label>
+        <label class="chk"><input type="checkbox" id="vMiss" checked> Highlight missede zoner</label>
+        <label class="chk"><input type="checkbox" id="vBeam" checked> Stråle-baner</label>
+        <label class="chk"><input type="checkbox" id="vGrid" checked> Dybdegitter</label>
+        <label class="chk"><input type="checkbox" id="vLeg"> Skip/leg-labels</label>
+      </div>
+    </details>
+
+    <details class="sec">
+      <summary>Skanplan-data</summary>
+      <div class="body">
+        <label class="f">Rapport-titel</label>
+        <input type="text" id="mTitle" value="Skanplan — buttsvejsning">
+        <div class="grid2">
+          <div><label class="f">Sag / projekt</label><input type="text" id="mProj" placeholder="Sagsnr."></div>
+          <div><label class="f">Komponent</label><input type="text" id="mComp" placeholder="Emne/svejsning"></div>
+        </div>
+        <div class="grid2">
+          <div><label class="f">WPS-nr.</label><input type="text" id="mWps" placeholder="WPS"></div>
+          <div><label class="f">Materiale</label><input type="text" id="mMat" value="S355"></div>
+        </div>
+        <div class="grid2">
+          <div><label class="f">Operatør</label><input type="text" id="mOp" placeholder="Navn"></div>
+          <div><label class="f">Cert.-niv.</label><input type="text" id="mCert" placeholder="ISO 9712 Lvl 2"></div>
+        </div>
+        <label class="f">Reference-standard</label>
+        <select id="mStd">
+          <option>ISO 19285 (PAUT – acceptniveau)</option>
+          <option>ISO 13588 (PAUT – teknik)</option>
+          <option>ISO 17640 (UT – teknik)</option>
+          <option>ISO 11666 (UT – acceptniveau)</option>
+          <option>ASME V Art. 4</option>
+        </select>
+        <label class="f">Acceptklasse / scanningsniveau</label>
+        <input type="text" id="mClass" value="Niveau 2 / Test level B">
+        <p class="note">Felterne udfylder rapportens hoved. Kun visning — gemmes ikke.</p>
+      </div>
+    </details>
+
+    <details class="sec">
+      <summary>Fejl-respons</summary>
+      <div class="body">
+        <label class="chk"><input type="checkbox" id="flawOn"> Placér fejl i fugen</label>
+        <p class="note">Klik i tværsnittet for at flytte fejlen, eller brug skyderne.</p>
+
+        <label class="f">Vandret position (fra center) <span class="val" id="fxV">0 mm</span></label>
+        <input type="range" id="fx" min="-30" max="30" value="0" step="0.5">
+
+        <label class="f">Dybde <span class="val" id="fdV">12 mm</span></label>
+        <input type="range" id="fd" min="1" max="80" value="12" step="0.5">
+
+        <label class="f">Fejl-orientering <span class="val" id="faV">90° (vertikal)</span></label>
+        <input type="range" id="fa" min="0" max="180" value="90" step="5">
+
+        <label class="f">Fejltype</label>
+        <div class="seg" id="ftSeg">
+          <button data-ft="planar" class="on">Planar (revne)</button>
+          <button data-ft="volumetric">Volumetrisk</button>
+          <button data-ft="tip">Tip-diffrak.</button>
+        </div>
+        <p class="note">Den gule stråle viser den vinkel der giver størst reflekteret respons tilbage til proben. Planar fejl reflekterer kraftigst vinkelret på fladen (spejl/hjørne); volumetriske spreder bredt; tip-diffraktion er stærkest når strålen strejfer revnespidsen.</p>
+      </div>
+    </details>
+
+    <details class="sec">
+      <summary>Acceptkriterier</summary>
+      <div class="body">
+        <label class="f">Volumen min. <span class="val" id="avV">98 %</span></label>
+        <input type="range" id="av" min="80" max="100" value="98" step="1">
+        <label class="f">Rod-zone min. <span class="val" id="arV">99 %</span></label>
+        <input type="range" id="ar" min="80" max="100" value="99" step="1">
+        <label class="f">Cap-zone min. <span class="val" id="acapV">98 %</span></label>
+        <input type="range" id="acap" min="80" max="100" value="98" step="1">
+        <p class="note">Sæt grænserne efter din procedure. Bruges i dækningsvurderingen og rapportens pass/fail.</p>
+      </div>
+    </details>
+  </aside>
+
+  <div class="main">
+    <div class="canvas-wrap">
+      <canvas id="cv"></canvas>
+      <div class="legend">
+        <div><span class="sw" style="background:var(--beam)"></span> Stråle-bane</div>
+        <div><span class="sw" style="background:var(--weld)"></span> Fugevolumen</div>
+        <div><span class="sw" style="background:var(--cov)"></span> Dækket</div>
+        <div><span class="sw" style="background:var(--miss)"></span> Ikke dækket</div>
+      </div>
+      <div class="readout" id="readout"></div>
+    </div>
+  </div>
+</div>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const cv=$('cv'), ctx=cv.getContext('2d');
+const S={
+  geom:'plate', mode:'paut', scan:'sscan',
+  t:25, od:219, bev:60, root:2, stiff:15,
+  a1:40, a2:70, step:1, escAng:60, rast:1, tfmw:30, tfmd:100, el:16,
+  utAng:45, div:3, mat:3240,
+  freq:5, pitch:0.6, dbLimit:6, dia:12, probe:0,
+  cp:{name:'Egen probe',freq:5,type:'paut',el:64,pitch:0.6,dia:12},
+  off:20, side:'L', skip:1,
+  flawOn:false, flawX:0, flawD:12, flawAng:90, flawType:'planar',
+  capOn:true, rootOn:true, capH:2, capMargin:1, rootH:1.5,
+  accVol:98, accRoot:99, accCap:98,
+  sweep:false, sweepRange:30,
+  vCov:true, vMiss:true, vBeam:true, vGrid:true, vLeg:false
+};
+
+// ---- probe library (realistiske standardprober) ----
+const PROBES=[
+  {name:'PAUT 5L64 · 0,6 mm pitch',type:'paut',freq:5,el:64,pitch:0.6},
+  {name:'PAUT 5L32 · 1,0 mm pitch',type:'paut',freq:5,el:32,pitch:1.0},
+  {name:'PAUT 7,5L60 · 0,5 mm pitch',type:'paut',freq:7.5,el:60,pitch:0.5},
+  {name:'PAUT 10L64 · 0,31 mm pitch',type:'paut',freq:10,el:64,pitch:0.31},
+  {name:'PAUT 4L16 · 0,6 mm (tykgods)',type:'paut',freq:4,el:16,pitch:0.6},
+  {name:'PAUT 2,25L32 · 1,0 mm (grovkornet/RF)',type:'paut',freq:2.25,el:32,pitch:1.0},
+  {name:'UT vinkel 4 MHz · ⌀8 mm',type:'ut',freq:4,dia:8},
+  {name:'UT vinkel 4 MHz · ⌀10 mm',type:'ut',freq:4,dia:10},
+  {name:'UT vinkel 2 MHz · ⌀14 mm',type:'ut',freq:2,dia:14},
+  {name:'UT vinkel 5 MHz · ⌀6 mm (miniatur)',type:'ut',freq:5,dia:6},
+  {name:'UT normal 0° 4 MHz · ⌀10 mm',type:'ut',freq:4,dia:10},
+  {name:'— Egen probe (skriv selv) —',type:'custom'}
+];
+
+// ---- layout / scale ----
+let DPR=1,W=0,H=0;
+function resize(){
+  DPR=Math.min(window.devicePixelRatio||1,2);
+  const r=cv.parentElement.getBoundingClientRect();
+  W=r.width;H=r.height;
+  cv.width=W*DPR;cv.height=H*DPR;
+  cv.style.width=W+'px';cv.style.height=H+'px';
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  draw();
+}
+window.addEventListener('resize',resize);
+window.addEventListener('orientationchange',()=>setTimeout(resize,200));
+
+// world->screen: weld center at cx, top surface at topY
+function geomMetrics(){
+  // px per mm, fit thickness to ~55% height
+  const t=S.t;
+  const ppm=Math.min((H*0.5)/Math.max(t,8),(W*0.32)/Math.max(t,8), 9);
+  const cx=W*0.5, topY=H*0.30;
+  return {ppm,cx,topY,t};
+}
+
+// weld groove half-width at given depth d (0=top)
+function grooveHalfW(d){
+  const t=S.t, land=S.root, ang=S.bev/2*Math.PI/180;
+  if(d>=t) return Math.max(land/2, 0.5);
+  // single-V from top: opening widest at top
+  const fromBottom=t-d;
+  if(fromBottom<=land) return Math.max(land/2,0.5);
+  return land/2 + Math.tan(ang)*(fromBottom-land);
+}
+
+// ---- acoustics: wavelength, near-field, half-angle divergence ----
+function acoustics(){
+  const c=S.mat;                       // transversal lydhastighed m/s
+  const f=S.freq*1e6;                  // Hz
+  const lambda=(c/f)*1000;             // mm
+  // effective aperture: PAUT = active elements*pitch; UT = crystal diameter
+  let D = S.mode==='paut'? S.el*S.pitch : S.dia; // mm
+  // near-field length N = D^2 / (4*lambda)  (rectangular ~ D^2*0.78/(4λ)? use circular eqv)
+  const N = (D*D)/(4*lambda);
+  // half-angle of divergence at given dB level: sin(θ) = k*λ/D
+  // k: -6dB ~0.51 (full width 1.02λ/D... half-angle uses 0.51), -12dB~0.70, -20dB~0.87
+  const kMap={6:0.51,12:0.70,20:0.87};
+  const k=kMap[S.dbLimit]||0.51;
+  const sinHalf=Math.min(0.99,k*lambda/D);
+  const halfAngle=Math.asin(sinHalf); // rad
+  return {lambda,D,N,halfAngle,k};
+}
+// beam half-width (mm) at path length p (mm from exit point), given acoustics
+function beamHalfWidth(p,ac){
+  // within near-field beam stays ~ D/2 (slightly converging); beyond N it diverges
+  const core=ac.D/2;
+  if(p<=ac.N) return core*(1-0.25*p/Math.max(ac.N,0.001)); // mild focusing toward N
+  return core*0.75 + Math.tan(ac.halfAngle)*(p-ac.N);
+}
+
+// ---- scan-plan geometry verifications (skip / PCS / beam path) ----
+function angleTable(){
+  const t=S.t;
+  let angs=[];
+  if(S.mode==='ut'){angs=[S.utAng];}
+  else if(S.scan==='sscan'){for(let a=S.a1;a<=S.a2+0.001;a+=Math.max(S.step,5))angs.push(a);}
+  else if(S.scan==='escan'){angs=[S.escAng];}
+  else {angs=[];} // tfm
+  return angs.map(a=>{
+    const r=a*Math.PI/180;
+    // half-skip surface distance (1/2 skip): horizontal travel to reach back wall
+    let halfSkip=t*Math.tan(r);            // mm surface projection ½ skip (flat)
+    let bpHalf=t/Math.cos(r);              // beam path length to back wall (½ skip, flat)
+    let curveNote='';
+    if(S.geom==='pipe'){
+      // curvature correction: scanning from OD, beam reaches ID at shorter chord.
+      // ID radius ri = ro - t. Effective path to ID along refracted angle shortened by ri/ro.
+      const ro=S.od/2, ri=ro-t;
+      const corr=ri/ro;                    // <1
+      // beam path to ID corner ~ flat path scaled toward chord through annulus
+      bpHalf=bpHalf*(0.5+0.5*corr);        // blended correction
+      halfSkip=halfSkip*corr + halfSkip*(1-corr)*0.5;
+      curveNote=` (krumningskorr. ×${corr.toFixed(2)})`;
+    }
+    const fullSkip=2*halfSkip;
+    const bpFull=2*bpHalf;
+    return {angle:a,halfSkip,fullSkip,bpHalf,bpFull,curveNote};
+  });
+}
+
+// per-zone coverage verification against acceptance rule
+function zoneVerification(rootPct,capPct,covPct){
+  // ISO-style: full volume must be covered; root+cap ideally by ≥2 angles.
+  const rule=(p,min)=>({pct:p,pass:p>=min});
+  return {
+    volume: rule(covPct,S.accVol),
+    root:   rule(rootPct,S.accRoot),
+    cap:    rule(capPct,S.accCap)
+  };
+}
+
+// estimate detectable flaw sizes from acoustics + coverage
+function detectability(ac, missMaxGap){
+  // smallest reliably detectable reflector ~ diffraction limit (≈ λ/2),
+  // but practical sensitivity is governed by beam width at mid-thickness.
+  const lambda=ac.lambda;
+  const midPath = S.t/Math.cos(((S.mode==='ut'?S.utAng:(S.a1+S.a2)/2))*Math.PI/180);
+  const beamW = 2*beamHalfWidth(midPath, ac); // -dB width at mid-thickness
+  const minDetect = Math.max(lambda/2, 0.5);   // mm — diffraction floor
+  // a flaw smaller than ~beamW but >= minDetect is detectable if within coverage
+  // largest flaw that could sit fully inside an uncovered gap = the gap height
+  const maxMissed = missMaxGap; // mm vertical extent of biggest uncovered band
+  return {lambda, beamW, minDetect, maxMissed};
+}
+
+
+
+// build set of beam polylines (in mm coords, x from weld center, y=depth)
+function buildBeams(){
+  const beams=[];
+  const t=S.t;
+  const sides = S.side==='both'?['L','R']:[S.side];
+  const refrAngles=[];
+  if(S.mode==='ut'){
+    refrAngles.push(S.utAng);
+  } else if(S.scan==='sscan'){
+    for(let a=S.a1;a<=S.a2+0.001;a+=S.step) refrAngles.push(a);
+  } else if(S.scan==='escan'){
+    refrAngles.push(S.escAng);
+  } else { // tfm handled separately as zone
+    return {beams:[],tfm:true};
+  }
+
+  for(const side of sides){
+    const sgn = side==='L'?1:-1; // L probe sits left, shoots toward +x (center)
+    let dirX = side==='L'? +1 : -1;
+    // sweep: multiple probe offsets across the range; else single
+    let offsets;
+    if(S.sweep){
+      offsets=[];
+      const span=S.sweepRange, n=8;
+      for(let k=0;k<=n;k++) offsets.push(S.off - span/2 + span*k/n);
+    } else { offsets=[S.off]; }
+
+    for(const offV of offsets){
+      const off=Math.max(0,offV);
+      let entryX = side==='L'? -off : off;
+
+      const rasterN = (S.mode==='paut'&&S.scan==='escan')? Math.max(1,Math.round(40/S.rast)) : 1;
+      for(let ri=0; ri<rasterN; ri++){
+        const exShift = (S.mode==='paut'&&S.scan==='escan')? (ri*S.rast*dirX) : 0;
+        for(const ra of refrAngles){
+          const ang=ra*Math.PI/180;
+          let x=entryX+exShift, y=0;
+          let vx=Math.sin(ang)*dirX, vy=Math.cos(ang);
+          if(ra===0){vx=0;vy=1;}
+          let pathLen=0;
+        const pts=[[x,y,0]];
+        let hops = S.skip*2+1; // number of straight segments to bottom/top bounces
+        let down=true;
+        let guard=0;
+        // weld zone extent (mm from center)
+        const weldHalf=Math.max(grooveHalfW(0),grooveHalfW(t))+3;
+        // allow the beam to travel one extra skip past the far weld wall, then stop —
+        // beyond that the energy no longer interrogates the weld and only clutters the view
+        const xLimit = weldHalf + t*Math.tan((Math.max(...refrAngles,1))*Math.PI/180);
+        let passedWeld=false;
+        while(hops>0 && guard<12){
+          guard++;
+          const targetY = down? t:0;
+          const dy=targetY-y;
+          if(Math.abs(vy)<1e-6) break;
+          const dt=dy/vy;
+          if(dt<=0){break;}
+          let nx=x+vx*dt, ny=targetY;
+          // has this segment moved the beam entirely past the weld zone?
+          const segPassesWeld = (Math.min(x,nx) <= weldHalf && Math.max(x,nx) >= -weldHalf);
+          if(segPassesWeld) passedWeld=true;
+          // stop once we've already interrogated the weld and now run beyond xLimit
+          if(passedWeld && ((dirX>0 && nx>xLimit)||(dirX<0 && nx<-xLimit))){
+            const edge=dirX>0?xLimit:-xLimit;
+            const tx=(edge-x)/(vx||1e-6);
+            if(tx>0 && tx<=dt){nx=x+vx*tx;ny=y+vy*tx;}
+            pathLen+=Math.hypot(nx-x,ny-y);
+            x=nx;y=ny;pts.push([x,y,pathLen]);
+            break;
+          }
+          pathLen+=Math.hypot(nx-x,ny-y);
+          x=nx;y=ny;
+          pts.push([x,y,pathLen]);
+          down=!down; vy=-vy;
+          hops--;
+        }
+        beams.push({pts,ang:ra,side});
+      }
+    }
+    }
+  }
+  return {beams,tfm:false};
+}
+
+// distance point-to-segment (mm)
+function distSeg(px,py,ax,ay,bx,by){
+  const dx=bx-ax,dy=by-ay;const L2=dx*dx+dy*dy;
+  let tt=L2?((px-ax)*dx+(py-ay)*dy)/L2:0; tt=Math.max(0,Math.min(1,tt));
+  const cx=ax+tt*dx, cy=ay+tt*dy;
+  return Math.hypot(px-cx,py-cy);
+}
+
+function coverageAt(x,y,beams,ac){
+  for(const b of beams){
+    for(let i=0;i<b.pts.length-1;i++){
+      const ax=b.pts[i][0],ay=b.pts[i][1],bx=b.pts[i+1][0],by=b.pts[i+1][1];
+      const dx=bx-ax,dy=by-ay;const L2=dx*dx+dy*dy;
+      let tt=L2?((x-ax)*dx+(y-ay)*dy)/L2:0; tt=Math.max(0,Math.min(1,tt));
+      const cx=ax+tt*dx, cy=ay+tt*dy;
+      const d=Math.hypot(x-cx,y-cy);
+      // path length from exit point to projection
+      const segLen=Math.sqrt(L2);
+      const pAtPoint=b.pts[i][2]+tt*segLen;
+      const hw=beamHalfWidth(pAtPoint,ac);
+      if(d<=hw) return true;
+    }
+  }
+  return false;
+}
+
+function tfmCovers(x,y){
+  const t=S.t;
+  const halfw=S.tfmw/2, depth=t*S.tfmd/100;
+  return Math.abs(x)<=halfw && y<=depth;
+}
+
+// ---- flaw response: which beam reflects most energy back to probe ----
+// flaw face has orientation flawAng (deg from horizontal; 90 = vertical fusion face).
+// For each beam that hits the flaw, score = how well it returns to probe.
+function analyseFlaw(beams,ac){
+  if(!S.flawOn) return null;
+  const fx=S.flawX, fy=S.flawD;
+  // flaw face unit normal (face tilted flawAng from horizontal -> normal rotated)
+  const faceA=S.flawAng*Math.PI/180;
+  // face direction vector along the crack:
+  const fdx=Math.cos(faceA), fdy=Math.sin(faceA);
+  // normal:
+  const nx=-fdy, ny=fdx;
+  let best=null;
+  for(const b of beams){
+    // find the segment whose projection passes closest to flaw, get incoming dir + path length
+    for(let i=0;i<b.pts.length-1;i++){
+      const ax=b.pts[i][0],ay=b.pts[i][1],bx=b.pts[i+1][0],by=b.pts[i+1][1];
+      const dx=bx-ax,dy=by-ay;const L2=dx*dx+dy*dy;if(!L2)continue;
+      let tt=((fx-ax)*dx+(fy-ay)*dy)/L2; if(tt<0||tt>1)continue;
+      const px=ax+tt*dx, py=ay+tt*dy;
+      const dist=Math.hypot(fx-px,fy-py);
+      const segLen=Math.sqrt(L2);
+      const pAt=b.pts[i][2]+tt*segLen;
+      const hw=beamHalfWidth(pAt,ac);
+      if(dist>hw) continue; // beam doesn't illuminate flaw
+      // incoming ray direction (unit)
+      const ux=dx/segLen, uy=dy/segLen;
+      // angle of incidence relative to flaw normal
+      let cosInc=Math.abs(ux*nx+uy*ny);
+      cosInc=Math.min(1,cosInc);
+      const incDeg=Math.acos(cosInc)*180/Math.PI; // 0 = perpendicular hit (best specular)
+      // reflectivity model:
+      // planar: strong specular lobe -> exp(-(inc/spread)^2); corner trap boosts near 90deg geometry
+      // also weight by being inside beam (closer to axis = stronger) and 1/path attenuation-ish
+      const axisFactor=Math.max(0,1-dist/Math.max(hw,0.1));
+      let refl;
+      if(S.flawType==='planar'){
+        const spread=12; // deg, specular lobe width
+        refl=Math.exp(-Math.pow(incDeg/spread,2));
+      } else if(S.flawType==='volumetric'){
+        refl=0.55+0.3*cosInc; // pores/inclusions scatter broadly, weak angle dependence
+      } else { // tip / crack tip diffraction
+        // diffraction strongest when beam grazes the tip (incidence near 90 from face = along face)
+        const graze=Math.abs(90-incDeg);
+        refl=0.4*Math.exp(-Math.pow(graze/25,2))+0.1;
+      }
+      const pathFactor=1/(1+pAt/120); // mild range weighting
+      const score=refl*axisFactor*pathFactor;
+      if(!best||score>best.score){
+        best={score,angle:b.ang,side:b.side,incDeg,refl,pAt,hitX:px,hitY:py,ux,uy};
+      }
+    }
+  }
+  return best;
+}
+
+// ---- main draw ----
+function draw(){
+  const {ppm,cx,topY,t}=geomMetrics();
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle='#0c1119';ctx.fillRect(0,0,W,H);
+  const toX=x=>cx+x*ppm, toY=d=>topY+d*ppm;
+
+  // --- base material body ---
+  drawMaterial(ppm,cx,topY,t,toX,toY);
+
+  const {beams,tfm}=buildBeams();
+  const ac=acoustics();
+
+  // --- coverage map over weld volume ---
+  let covPct=0,rootPct=0,capPct=0,maxGap=0;
+  if(S.vCov||S.vMiss){
+    const res=S.sweep?1.2:0.8; // mm grid (coarser when sweeping many beams)
+    let tot=0,cov=0, rTot=0,rCov=0, cTot=0,cCov=0;
+    let gapRun=0;
+    for(let d=0; d<=t; d+=res){
+      const hw=grooveHalfW(d);
+      let rowHasMiss=false;
+      for(let x=-hw; x<=hw; x+=res){
+        tot++;
+        const isCov = tfm? tfmCovers(x,d): coverageAt(x,d,beams,ac);
+        const isRoot = d> t-Math.max(S.root+3,5);
+        const isCap = d< Math.min(6,t*0.2);
+        if(isRoot){rTot++; if(isCov)rCov++;}
+        if(isCap){cTot++; if(isCov)cCov++;}
+        if(isCov){cov++;
+          if(S.vCov){ctx.fillStyle='rgba(63,208,127,.28)';
+            ctx.fillRect(toX(x)-res*ppm/2,toY(d)-res*ppm/2,res*ppm+0.6,res*ppm+0.6);}
+        } else {rowHasMiss=true;
+          if(S.vMiss){
+          ctx.fillStyle='rgba(255,84,112,.32)';
+          ctx.fillRect(toX(x)-res*ppm/2,toY(d)-res*ppm/2,res*ppm+0.6,res*ppm+0.6);
+        }}
+      }
+      if(rowHasMiss){gapRun+=res; if(gapRun>maxGap)maxGap=gapRun;} else gapRun=0;
+    }
+    covPct=tot?100*cov/tot:0;
+    rootPct=rTot?100*rCov/rTot:0;
+    capPct=cTot?100*cCov/cTot:0;
+  }
+
+  // --- weld groove outline ---
+  drawGroove(ppm,toX,toY,t);
+
+  // --- beams as physical field envelopes ---
+  if(S.vBeam && !tfm){
+    // clip everything to the material body (y in [0,t]) so no sound renders above
+    // the surface or below the back wall
+    ctx.save();
+    const halfClip=Math.max(t*3,120);
+    ctx.beginPath();
+    ctx.rect(toX(-halfClip),toY(0),halfClip*2*ppm,t*ppm);
+    ctx.clip();
+    for(const b of beams){
+      // build left/right envelope from half-width along path
+      const left=[],right=[];
+      for(let i=0;i<b.pts.length;i++){
+        const px=b.pts[i][0],py=b.pts[i][1],pl=b.pts[i][2];
+        // local direction
+        let dx,dy;
+        if(i<b.pts.length-1){dx=b.pts[i+1][0]-px;dy=b.pts[i+1][1]-py;}
+        else{dx=px-b.pts[i-1][0];dy=py-b.pts[i-1][1];}
+        const L=Math.hypot(dx,dy)||1; dx/=L;dy/=L;
+        const nx=-dy,ny=dx; // normal
+        // half-width tapers to ~0 right at the index point so the field
+        // emanates from a point and never balloons over the surface
+        let hw=beamHalfWidth(pl,ac);
+        if(pl<ac.D) hw*=pl/Math.max(ac.D,0.001); // ramp up over first aperture length
+        left.push([px+nx*hw,py+ny*hw]);
+        right.push([px-nx*hw,py-ny*hw]);
+      }
+      ctx.beginPath();
+      ctx.moveTo(toX(left[0][0]),toY(left[0][1]));
+      for(let i=1;i<left.length;i++)ctx.lineTo(toX(left[i][0]),toY(left[i][1]));
+      for(let i=right.length-1;i>=0;i--)ctx.lineTo(toX(right[i][0]),toY(right[i][1]));
+      ctx.closePath();
+      ctx.fillStyle=S.sweep?'rgba(54,198,244,.04)':'rgba(54,198,244,.10)';ctx.fill();
+      // center ray
+      ctx.strokeStyle=S.sweep?'rgba(54,198,244,.18)':'rgba(54,198,244,.55)';ctx.lineWidth=1;
+      ctx.beginPath();ctx.moveTo(toX(b.pts[0][0]),toY(b.pts[0][1]));
+      for(let i=1;i<b.pts.length;i++)ctx.lineTo(toX(b.pts[i][0]),toY(b.pts[i][1]));
+      ctx.stroke();
+      if(S.vLeg){
+        for(let i=1;i<b.pts.length;i++){
+          ctx.fillStyle='rgba(54,198,244,.7)';ctx.font='9px monospace';
+          ctx.fillText((i===1?'½':i+'×')+'L',toX(b.pts[i][0])+3,toY(b.pts[i][1])-3);
+        }
+      }
+    }
+    ctx.restore();
+    // draw wedge(s) at the entry points
+    if(S.sweep){
+      const span=S.sweepRange;
+      const positions=[S.off-span/2, S.off, S.off+span/2].map(o=>Math.max(0,o));
+      const dirSides = S.side==='both'?['L','R']:[S.side];
+      dirSides.forEach(sd=>{
+        positions.forEach((o,idx)=>{
+          const ex= sd==='L'? -o : o;
+          const prev=S.side;S.side=sd;
+          drawWedge(ex,ppm,toX,toY, idx===1);
+          S.side=prev;
+        });
+      });
+    } else {
+      const entries = S.side==='both'? [-S.off,S.off] : [S.side==='L'? -S.off : S.off];
+      entries.forEach(ex=>{
+        const isLeft=ex<0; const prev=S.side; S.side=isLeft?'L':'R';
+        ctx._wedgeBox=drawWedge(ex,ppm,toX,toY,true);
+        S.side=prev;
+      });
+    }
+  }
+  if(tfm && S.vBeam){
+    const hw=S.tfmw/2, depth=t*S.tfmd/100;
+    ctx.strokeStyle='rgba(54,198,244,.7)';ctx.setLineDash([4,3]);ctx.lineWidth=1.2;
+    ctx.strokeRect(toX(-hw),toY(0),hw*2*ppm,depth*ppm);ctx.setLineDash([]);
+    ctx.fillStyle='rgba(54,198,244,.06)';
+    ctx.fillRect(toX(-hw),toY(0),hw*2*ppm,depth*ppm);
+    ctx.fillStyle='#36c6f4';ctx.font='10px monospace';
+    ctx.fillText('TFM rekonstruktionszone',toX(-hw)+4,toY(0)+13);
+  }
+
+  // depth grid
+  if(S.vGrid){
+    ctx.strokeStyle='rgba(138,151,166,.12)';ctx.fillStyle='var(--faint)';
+    ctx.font='9px monospace';ctx.textAlign='right';
+    for(let d=0; d<=t; d+= (t>40?10:5)){
+      ctx.beginPath();ctx.moveTo(toX(-(t*2)),toY(d));ctx.lineTo(toX(t*2),toY(d));ctx.stroke();
+      ctx.fillStyle='rgba(138,151,166,.5)';
+      ctx.fillText(d+'',toX(-(t*1.4))-4,toY(d)+3);
+    }
+    ctx.textAlign='left';
+  }
+
+  // --- flaw + best-reflection analysis ---
+  let flawInfo=null;
+  if(S.flawOn){
+    flawInfo=analyseFlaw(beams,ac);
+    const fx=S.flawX, fy=S.flawD;
+    const faceA=S.flawAng*Math.PI/180;
+    const fdx=Math.cos(faceA), fdy=Math.sin(faceA);
+    const half=4; // mm half-length of drawn flaw face
+    // draw flaw face
+    ctx.strokeStyle='#ff5470';ctx.lineWidth=3;ctx.lineCap='round';
+    ctx.beginPath();
+    ctx.moveTo(toX(fx-fdx*half),toY(fy-fdy*half));
+    ctx.lineTo(toX(fx+fdx*half),toY(fy+fdy*half));
+    ctx.stroke();ctx.lineCap='butt';
+    // normal tick
+    const nx=-fdy,ny=fdx;
+    ctx.strokeStyle='rgba(255,84,112,.5)';ctx.lineWidth=1;ctx.setLineDash([3,2]);
+    ctx.beginPath();ctx.moveTo(toX(fx),toY(fy));ctx.lineTo(toX(fx+nx*6),toY(fy+ny*6));ctx.stroke();
+    ctx.setLineDash([]);
+
+    if(flawInfo){
+      // winning beam path UP TO the flaw, then reflect off the flaw face
+      const b=beams.find(bb=>bb.ang===flawInfo.angle&&bb.side===flawInfo.side);
+      if(b){
+        // draw incoming path only as far as the flaw hit point
+        ctx.strokeStyle='#ffd23f';ctx.lineWidth=2.2;
+        ctx.beginPath();ctx.moveTo(toX(b.pts[0][0]),toY(b.pts[0][1]));
+        let reached=false;
+        for(let i=1;i<b.pts.length;i++){
+          // stop drawing once we pass the flaw depth/region
+          const seg0=b.pts[i-1], seg1=b.pts[i];
+          // does this segment contain the hit point? (approx by proximity)
+          ctx.lineTo(toX(seg1[0]),toY(seg1[1]));
+          if(Math.hypot(seg1[0]-flawInfo.hitX,seg1[1]-flawInfo.hitY)<2){reached=true;break;}
+        }
+        ctx.stroke();
+        // reflected ray off the flaw face (law of reflection about flaw normal)
+        const ux=flawInfo.ux, uy=flawInfo.uy;          // incoming dir
+        const dot=ux*nx+uy*ny;
+        const rx=ux-2*dot*nx, ry=uy-2*dot*ny;          // reflected dir
+        const reflLen=Math.min(30, 8+22*flawInfo.score);
+        ctx.strokeStyle=`rgba(255,210,63,${0.4+0.5*flawInfo.score})`;ctx.lineWidth=2;
+        ctx.beginPath();ctx.moveTo(toX(flawInfo.hitX),toY(flawInfo.hitY));
+        ctx.lineTo(toX(flawInfo.hitX+rx*reflLen),toY(flawInfo.hitY+ry*reflLen));ctx.stroke();
+        // echo path back toward probe (the energy that returns)
+        ctx.strokeStyle='rgba(255,210,63,.45)';ctx.setLineDash([5,3]);ctx.lineWidth=1.4;
+        ctx.beginPath();ctx.moveTo(toX(flawInfo.hitX),toY(flawInfo.hitY));
+        ctx.lineTo(toX(b.pts[0][0]),toY(b.pts[0][1]));ctx.stroke();ctx.setLineDash([]);
+      }
+      // glow on flaw scaled by how much energy returns
+      ctx.fillStyle=`rgba(255,210,63,${0.15+0.5*flawInfo.score})`;
+      ctx.beginPath();ctx.arc(toX(fx),toY(fy),7,0,7);ctx.fill();
+    }
+    // flaw marker dot
+    ctx.fillStyle='#ff5470';ctx.beginPath();ctx.arc(toX(fx),toY(fy),3.5,0,7);ctx.fill();
+  }
+
+  updateReadout(covPct,rootPct,capPct,beams,tfm,ac,flawInfo,maxGap);
+}
+
+function drawMaterial(ppm,cx,topY,t,toX,toY){
+  const half=Math.max(t*1.6, 60);
+  const grad=ctx.createLinearGradient(0,toY(0),0,toY(t));
+  grad.addColorStop(0,'#3a4452');grad.addColorStop(1,'#222a35');
+  if(S.geom==='tjoint'){
+    // horizontal plate
+    ctx.fillStyle=grad;
+    ctx.fillRect(toX(-half),toY(0),half*2*ppm,t*ppm);
+    // vertical stiffener up from center
+    const sw=S.stiff;
+    ctx.fillStyle='#333d4a';
+    ctx.fillRect(toX(-sw/2),toY(0)-Math.min(t*2.2*ppm,180),sw*ppm,Math.min(t*2.2*ppm,180));
+    ctx.strokeStyle='#566273';ctx.lineWidth=1;
+    ctx.strokeRect(toX(-sw/2),toY(0)-Math.min(t*2.2*ppm,180),sw*ppm,Math.min(t*2.2*ppm,180));
+  } else {
+    ctx.fillStyle=grad;
+    ctx.fillRect(toX(-half),toY(0),half*2*ppm,t*ppm);
+  }
+  // surfaces
+  ctx.strokeStyle='#6b7787';ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.moveTo(toX(-half),toY(0));ctx.lineTo(toX(half),toY(0));
+  ctx.moveTo(toX(-half),toY(t));ctx.lineTo(toX(half),toY(t));ctx.stroke();
+  if(S.geom==='pipe'){
+    ctx.fillStyle='rgba(138,151,166,.6)';ctx.font='10px monospace';ctx.textAlign='center';
+    ctx.fillText('⌀ '+S.od+' mm · udfoldet tværsnit (krumning '+(t/(S.od/2)*100).toFixed(0)+'% t/r)',cx,toY(t)+22);
+    ctx.textAlign='left';
+  }
+}
+
+// realistic wedge footprint (mm) and exit point geometry
+function wedgeGeom(){
+  const ac=acoustics();
+  const arrayLen = ac.D; // mm element span / crystal
+  const beta = (S.mode==='ut'? S.utAng : (S.scan==='sscan'? (S.a1+S.a2)/2 : S.escAng))*Math.PI/180;
+  const footprint = Math.max(18, arrayLen*1.8 + 10); // mm contact length on surface
+  const height = footprint*0.42; // wedge body height
+  return {footprint,height,beta,arrayLen};
+}
+
+function drawWedge(indexX,ppm,toX,toY,active){
+  const wg=wedgeGeom();
+  const dir = S.side==='R'? -1 : 1;      // beam travels toward weld (+x for L)
+  // INDEX POINT (lydens indtrædelsespunkt) sits where the beams start = indexX.
+  // Wedge body extends BACK from the index point, away from the weld.
+  const toe = indexX;                     // front/index point at surface
+  const back = indexX - dir*wg.footprint; // back of wedge
+  const h=wg.height;
+  const col=active?'#36c6f4':'#7a8796';
+
+  // wedge body: trapezoid, top face slopes down toward the toe (index point)
+  ctx.beginPath();
+  ctx.moveTo(toX(toe),toY(0));                          // index point on surface
+  ctx.lineTo(toX(back),toY(0));                          // back-bottom
+  ctx.lineTo(toX(back),toY(0)-h*ppm);                    // back-top
+  ctx.lineTo(toX(toe-dir*wg.footprint*0.30),toY(0)-h*ppm*0.55); // sloped top toward toe
+  ctx.closePath();
+  ctx.fillStyle=active?'rgba(54,198,244,.20)':'rgba(120,135,150,.16)';
+  ctx.fill();
+  ctx.strokeStyle=col;ctx.lineWidth=1.4;ctx.stroke();
+
+  // transducer/array on the sloped top face
+  const trCx=toe-dir*wg.footprint*0.55, trCy0=0, trCyTop=-h*0.78;
+  const tx0=toX(trCx+dir*4), ty0=toY(0)-h*ppm*0.42;
+  const tx1=toX(trCx-dir*4), ty1=toY(0)-h*ppm*0.66;
+  ctx.strokeStyle=active?'#9ad8f4':'#aab6c4';ctx.lineWidth=4;ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(tx0,ty0);ctx.lineTo(tx1,ty1);ctx.stroke();ctx.lineCap='butt';
+
+  // sound path THROUGH the wedge: from transducer center down to the index point
+  const trMidX=(tx0+tx1)/2, trMidY=(ty0+ty1)/2;
+  ctx.strokeStyle=active?'rgba(54,198,244,.55)':'rgba(140,150,160,.4)';
+  ctx.setLineDash([4,3]);ctx.lineWidth=1.2;
+  ctx.beginPath();ctx.moveTo(trMidX,trMidY);ctx.lineTo(toX(toe),toY(0));ctx.stroke();
+  ctx.setLineDash([]);
+
+  // index-point marker (where sound enters the steel)
+  if(active){
+    ctx.fillStyle='#36c6f4';
+    ctx.beginPath();ctx.arc(toX(toe),toY(0),3.2,0,7);ctx.fill();
+    ctx.strokeStyle='rgba(54,198,244,.6)';ctx.lineWidth=1;
+    ctx.beginPath();ctx.arc(toX(toe),toY(0),6,0,7);ctx.stroke();
+  }
+
+  // label
+  ctx.fillStyle=active?'rgba(54,198,244,.9)':'rgba(154,167,182,.7)';
+  ctx.font='9px monospace';ctx.textAlign=dir>0?'right':'left';
+  ctx.fillText('sko/wedge',toX(back),toY(0)-h*ppm-4);
+  ctx.textAlign='left';
+  return {toe,back,h,footprint:wg.footprint,dir};
+}
+
+function drawGroove(ppm,toX,toY,t){
+  // fill groove volume amber
+  ctx.beginPath();
+  const N=40;
+  // left wall top->bottom
+  for(let i=0;i<=N;i++){const d=t*i/N;ctx.lineTo(toX(-grooveHalfW(d)),toY(d));}
+  for(let i=N;i>=0;i--){const d=t*i/N;ctx.lineTo(toX(grooveHalfW(d)),toY(d));}
+  ctx.closePath();
+  ctx.fillStyle='rgba(240,162,59,.10)';ctx.fill();
+  ctx.strokeStyle='rgba(240,162,59,.75)';ctx.lineWidth=1.2;ctx.stroke();
+
+  // weld cap (reinforcement above top surface) and root (below back wall)
+  const grooveTopHalf=grooveHalfW(0);
+  const capW=grooveTopHalf+S.capMargin, capH=S.capH, rootH=S.rootH;
+  const rootW=Math.max(grooveHalfW(t)+1.5,3);
+  if(S.capOn && capH>0){
+    ctx.beginPath();
+    ctx.moveTo(toX(-capW),toY(0));
+    ctx.quadraticCurveTo(toX(0),toY(0)-capH*ppm*1.4,toX(capW),toY(0));
+    ctx.closePath();
+    ctx.fillStyle='rgba(240,162,59,.28)';ctx.fill();
+    ctx.strokeStyle='rgba(240,162,59,.8)';ctx.lineWidth=1.2;ctx.stroke();
+  }
+  if(S.rootOn && rootH>0){
+    ctx.beginPath();
+    ctx.moveTo(toX(-rootW),toY(t));
+    ctx.quadraticCurveTo(toX(0),toY(t)+rootH*ppm*1.5,toX(rootW),toY(t));
+    ctx.closePath();
+    ctx.fillStyle='rgba(240,162,59,.22)';ctx.fill();
+    ctx.strokeStyle='rgba(240,162,59,.7)';ctx.lineWidth=1.1;ctx.stroke();
+  }
+}
+
+function updateReadout(cov,root,cap,beams,tfm,ac,flaw,maxGap){
+  const det=detectability(ac, maxGap||0);
+  S._last={cov,root,cap,nb:tfm?0:beams.length,ac,tfm,flaw,det};
+  const nb=tfm?'—':beams.length;
+  const warn=cov<98?'warn':'';
+  $('readout').innerHTML=`
+    <div class="big ${warn}">${cov.toFixed(1)}<span style="font-size:12px;color:var(--dim)">% volumen</span></div>
+    <div class="cov-bar"><i style="width:${cov.toFixed(1)}%;background:${cov<98?'var(--miss)':'var(--cov)'}"></i></div>
+    <div class="row" style="margin-top:8px"><span>Root-zone</span><b class="${root<99?'warn':''}">${root.toFixed(0)}%</b></div>
+    <div class="row"><span>Cap-zone</span><b>${cap.toFixed(0)}%</b></div>
+    <div class="row"><span>Stråler</span><b>${nb}</b></div>
+    <div class="row"><span>λ (transversal)</span><b>${ac.lambda.toFixed(2)} mm</b></div>
+    <div class="row"><span>Nærfelt N</span><b>${ac.N.toFixed(1)} mm</b></div>
+    <div class="row"><span>Halvvinkel θ</span><b>${(ac.halfAngle*180/Math.PI).toFixed(1)}°</b></div>
+    <div class="row" style="margin-top:6px;border-top:1px solid var(--line);padding-top:6px"><span>Min. detekterbar</span><b>~${det.minDetect.toFixed(1)} mm</b></div>
+    <div class="row"><span>Strålebredde (½t)</span><b>${det.beamW.toFixed(1)} mm</b></div>
+    ${det.maxMissed>0.5?`<div class="row"><span>Største mulige misset</span><b class="warn">${det.maxMissed.toFixed(1)} mm</b></div>`:''}
+    <div class="row"><span>Metode</span><b>${S.mode==='paut'?('PAUT '+S.scan.toUpperCase()):('UT '+S.utAng+'°')}</b></div>
+    ${flaw?`<div class="row" style="margin-top:8px;border-top:1px solid var(--line);padding-top:6px"><span>Bedste vinkel</span><b style="color:#ffd23f">${flaw.angle.toFixed(0)}° ${flaw.side}</b></div>
+    <div class="row"><span>Indfald på fejl</span><b>${flaw.incDeg.toFixed(0)}° fra normal</b></div>
+    <div class="row"><span>Relativ respons</span><b style="color:#ffd23f">${(flaw.score*100).toFixed(0)}%</b></div>`
+    :(S.flawOn?'<div class="row" style="margin-top:8px;color:var(--miss)"><span>Fejl ikke ramt</span><b>0%</b></div>':'')}`;
+  // live acoustics note
+  $('acNote').innerHTML=`Apertur D=${ac.D.toFixed(1)} mm · N=${ac.N.toFixed(1)} mm · θ<sub>−${S.dbLimit}dB</sub>=${(ac.halfAngle*180/Math.PI).toFixed(1)}° (sinθ=${ac.k}·λ/D)`;
+}
+
+// ---- bindings ----
+function segBindEarly(wrap,attr,key,cast){
+  $(wrap).querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
+    $(wrap).querySelectorAll('button').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on');S[key]=cast?cast(b.dataset[attr]):b.dataset[attr];draw();
+  }));
+}
+function bindRange(id,key,fmt){
+  $(id).addEventListener('input',e=>{S[key]=parseFloat(e.target.value);
+    if(fmt)$(fmt.el).innerHTML=fmt.f(S[key]);draw();});
+}
+bindRange('t','t',{el:'tV',f:v=>v+' mm'});
+bindRange('od','od',{el:'odV',f:v=>v+' mm'});
+bindRange('bev','bev',{el:'bevV',f:v=>v+'°'});
+bindRange('root','root',{el:'rootV',f:v=>v+' mm'});
+bindRange('stiff','stiff',{el:'stiffV',f:v=>v+' mm'});
+bindRange('capH','capH',{el:'capHV',f:v=>v.toString().replace('.',',')+' mm'});
+bindRange('rootH','rootH',{el:'rootHV',f:v=>v.toString().replace('.',',')+' mm'});
+bindRange('capM','capMargin',{el:'capMV',f:v=>v.toString().replace('.',',')+' mm'});
+function enforceMinOffset(){const mn=minOffset();if(S.off<mn){S.off=mn;$('off').value=mn;$('offV').textContent=mn+' mm';}}
+$('capM').addEventListener('input',enforceMinOffset);
+$('capOn').addEventListener('change',e=>{S.capOn=e.target.checked;
+  $('capBox').style.display=S.capOn?'block':'none';enforceMinOffset();draw();});
+$('rootOn').addEventListener('change',e=>{S.rootOn=e.target.checked;
+  $('rootBox').style.display=S.rootOn?'block':'none';draw();});
+bindRange('step','step',{el:'stepV',f:v=>v+'°'});
+bindRange('escAng','escAng',{el:'escA',f:v=>v+'°'});
+bindRange('rast','rast',{el:'rastV',f:v=>v+' mm'});
+bindRange('tfmw','tfmw',{el:'tfmwV',f:v=>v+' mm'});
+bindRange('tfmd','tfmd',{el:'tfmdV',f:v=>v===100?'fuld t':v+'% t'});
+bindRange('el','el',{el:'elV',f:v=>v});
+bindRange('off','off',{el:'offV',f:v=>v+' mm'});
+function minOffset(){ return S.capOn? Math.ceil(grooveHalfW(0)+S.capMargin+2) : 0; } // wedge can't sit on the cap
+$('off').addEventListener('input',e=>{
+  const mn=minOffset();
+  if(S.off<mn){S.off=mn;e.target.value=mn;$('offV').textContent=mn+' mm';draw();}
+});
+
+$('freq').addEventListener('input',e=>{S.freq=+e.target.value;
+  $('freqV').textContent=S.freq.toFixed(1).replace('.',',')+' MHz';draw();});
+$('pitch').addEventListener('input',e=>{S.pitch=+e.target.value;
+  $('pitchV').textContent=S.pitch.toFixed(2).replace('.',',')+' mm';draw();});
+$('dia').addEventListener('input',e=>{S.dia=+e.target.value;
+  $('diaV').textContent=S.dia+' mm';draw();});
+segBindEarly('dbSeg','db','dbLimit',v=>+v);
+
+$('a1').addEventListener('input',e=>{S.a1=+e.target.value;$('angR').textContent=S.a1+'–'+S.a2+'°';draw();});
+$('a2').addEventListener('input',e=>{S.a2=+e.target.value;$('angR').textContent=S.a1+'–'+S.a2+'°';draw();});
+$('skip').addEventListener('input',e=>{S.skip=+e.target.value;
+  $('skipV').textContent=['0 (direkte ½)','½ + 1 (full)','2. hop'][S.skip];draw();});
+$('mat').addEventListener('change',e=>{S.mat=+e.target.value;draw();});
+
+['vCov','vMiss','vBeam','vGrid','vLeg'].forEach(k=>{
+  $(k).addEventListener('change',e=>{S[k]=e.target.checked;draw();});
+});
+
+function segBind(wrap,attr,key,after){
+  $(wrap).querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
+    $(wrap).querySelectorAll('button').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on');S[key]=b.dataset[attr];if(after)after();draw();
+  }));
+}
+segBind('geom','g','geom',()=>{
+  $('pipeBox').style.display=S.geom==='pipe'?'block':'none';
+  $('tjointBox').style.display=S.geom==='tjoint'?'block':'none';
+});
+segBind('mode','m','mode',()=>{
+  $('pautPanel').style.display=S.mode==='paut'?'block':'none';
+  $('utPanel').style.display=S.mode==='ut'?'block':'none';
+  $('apPaut').style.display=S.mode==='paut'?'block':'none';
+  $('apUt').style.display=S.mode==='ut'?'block':'none';
+  updateSweepCtx();
+});
+segBind('scan','s','scan',()=>{
+  $('sscanBox').style.display=S.scan==='sscan'?'block':'none';
+  $('escanBox').style.display=S.scan==='escan'?'block':'none';
+  $('tfmBox').style.display=S.scan==='tfm'?'block':'none';
+  updateSweepCtx();
+});
+$('utAngSeg').querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
+  $('utAngSeg').querySelectorAll('button').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');S.utAng=+b.dataset.a;draw();
+}));
+segBind('sideSeg','side','side');
+
+function updateSweepCtx(){
+  const el=$('sweepCtx'); if(!el) return;
+  if(S.mode==='ut'){
+    el.innerHTML='✔ Konventionel UT dækker netop ved at sweepe proben frem/tilbage. Dette afspejler den faktiske teknik.';
+    el.style.color='var(--cov)';
+  } else if(S.scan==='tfm'){
+    el.innerHTML='TFM rekonstruerer volumen elektronisk på fast position. Sweep bruges normalt ikke — kun evt. én linje-skanning langs sømmen.';
+    el.style.color='var(--faint)';
+  } else {
+    el.innerHTML='⚠ PAUT (S-/E-scan) dækker fugen elektronisk på <b>fast position</b> — proben sweepes normalt <b>ikke</b> på tværs. Linje-skanning sker langs sømmen (ud af planet). Brug kun sweep her hvis du bevidst rasterer.';
+    el.style.color='var(--weld)';
+  }
+}
+
+$('sweep').addEventListener('change',e=>{S.sweep=e.target.checked;
+  $('sweepBox').style.display=S.sweep?'block':'none';updateSweepCtx();draw();});
+$('swr').addEventListener('input',e=>{S.sweepRange=+e.target.value;
+  $('swrV').textContent=S.sweepRange+' mm';draw();});
+
+// flaw controls
+$('flawOn').addEventListener('change',e=>{S.flawOn=e.target.checked;draw();});
+$('fx').addEventListener('input',e=>{S.flawX=+e.target.value;
+  $('fxV').textContent=S.flawX+' mm';draw();});
+$('fd').addEventListener('input',e=>{S.flawD=+e.target.value;
+  $('fdV').textContent=S.flawD+' mm';draw();});
+$('fa').addEventListener('input',e=>{S.flawAng=+e.target.value;
+  const lbl=S.flawAng===90?'90° (vertikal)':S.flawAng===0||S.flawAng===180?'0° (horisontal)':S.flawAng+'°';
+  $('faV').textContent=lbl;draw();});
+segBind('ftSeg','ft','flawType');
+
+// acceptance criteria
+$('av').addEventListener('input',e=>{S.accVol=+e.target.value;$('avV').textContent=S.accVol+' %';draw();});
+$('ar').addEventListener('input',e=>{S.accRoot=+e.target.value;$('arV').textContent=S.accRoot+' %';draw();});
+$('acap').addEventListener('input',e=>{S.accCap=+e.target.value;$('acapV').textContent=S.accCap+' %';draw();});
+
+// click on canvas to place flaw
+cv.addEventListener('click',ev=>{
+  if(_dragging) return;
+  if(!S.flawOn) return;
+  const {ppm,cx,topY,t}=geomMetrics();
+  const r=cv.getBoundingClientRect();
+  const mx=ev.clientX-r.left, my=ev.clientY-r.top;
+  const wx=(mx-cx)/ppm, wd=(my-topY)/ppm;
+  if(wd<0||wd>t) return;
+  S.flawX=Math.max(-30,Math.min(30,Math.round(wx*2)/2));
+  S.flawD=Math.max(1,Math.min(t,Math.round(wd*2)/2));
+  $('fx').value=S.flawX;$('fxV').textContent=S.flawX+' mm';
+  $('fd').value=S.flawD;$('fdV').textContent=S.flawD+' mm';
+  draw();
+});
+
+// ---- drag wedge to move probe offset ----
+let _dragging=false, _dragStartX=0, _dragStartOff=0, _dragMoved=false;
+function pointerWorldX(ev){
+  const {ppm,cx}=geomMetrics();
+  const r=cv.getBoundingClientRect();
+  const clientX=ev.touches?ev.touches[0].clientX:ev.clientX;
+  return (clientX-r.left-cx)/ppm;
+}
+function nearWedge(ev){
+  // wedge sits above the top surface; grab if pointer is in that band
+  const {ppm,topY}=geomMetrics();
+  const wg=wedgeGeom();
+  const bandPx=Math.max(40, wg.height*ppm+12);
+  const r=cv.getBoundingClientRect();
+  const my=(ev.touches?ev.touches[0].clientY:ev.clientY)-r.top;
+  return my < topY+4 && my > topY-bandPx; // above the top surface = wedge zone
+}
+function startDrag(ev){
+  if(!nearWedge(ev)) return;
+  _dragging=true;_dragMoved=false;
+  _dragStartX=pointerWorldX(ev);
+  _dragStartOff=S.off;
+  cv.style.cursor='grabbing';
+  ev.preventDefault();
+}
+function moveDrag(ev){
+  if(!_dragging){
+    cv.style.cursor=nearWedge(ev)?'grab':'default';
+    return;
+  }
+  const wx=pointerWorldX(ev);
+  const dir = S.side==='R'? -1 : 1;
+  let newOff=_dragStartOff + (wx-_dragStartX)*dir;
+  newOff=Math.max(minOffset(),Math.min(160,Math.round(newOff)));
+  if(newOff!==S.off){_dragMoved=true;S.off=newOff;
+    $('off').value=S.off;$('offV').textContent=S.off+' mm';draw();}
+  ev.preventDefault();
+}
+function endDrag(){if(_dragging){_dragging=false;cv.style.cursor='grab';setTimeout(()=>_dragMoved=false,50);}}
+cv.addEventListener('mousedown',startDrag);
+cv.addEventListener('mousemove',moveDrag);
+window.addEventListener('mouseup',endDrag);
+cv.addEventListener('touchstart',startDrag,{passive:false});
+cv.addEventListener('touchmove',moveDrag,{passive:false});
+window.addEventListener('touchend',endDrag);
+const probeSel=$('probe');
+PROBES.forEach((p,i)=>{const o=document.createElement('option');o.value=i;o.textContent=p.name;probeSel.appendChild(o);});
+
+function applyProbe(p){
+  if(p.type==='custom') return;
+  // set mode to match probe
+  S.mode = p.type==='ut'?'ut':'paut';
+  $('mode').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.m===S.mode));
+  $('pautPanel').style.display=S.mode==='paut'?'block':'none';
+  $('utPanel').style.display=S.mode==='ut'?'block':'none';
+  $('apPaut').style.display=S.mode==='paut'?'block':'none';
+  $('apUt').style.display=S.mode==='ut'?'block':'none';
+  // frequency
+  S.freq=p.freq; $('freq').value=p.freq; $('freqV').textContent=p.freq.toFixed(1).replace('.',',')+' MHz';
+  if(p.type==='paut'){
+    S.pitch=p.pitch; $('pitch').value=p.pitch; $('pitchV').textContent=p.pitch.toFixed(2).replace('.',',')+' mm';
+    // clamp active elements to total
+    if(S.el>p.el){S.el=p.el;}
+    $('el').max=p.el; $('el').value=S.el; $('elV').textContent=S.el;
+    $('probeNote').textContent=`${p.el} elementer total · pitch ${p.pitch} mm · vælg aktiv apertur under Akustik.`;
+  } else {
+    S.dia=p.dia; $('dia').value=p.dia; $('diaV').textContent=p.dia+' mm';
+    $('probeNote').textContent=`Enkeltkrystal ⌀${p.dia} mm · ${p.freq} MHz.`;
+  }
+}
+
+probeSel.addEventListener('change',e=>{
+  const i=+e.target.value; S.probe=i; const p=PROBES[i];
+  if(p.type==='custom'){
+    $('customProbe').style.display='block';
+    $('probeNote').textContent='Skriv probe-data ind nedenfor.';
+    applyCustom();
+  } else {
+    $('customProbe').style.display='none';
+    applyProbe(p);
+  }
+  draw();
+});
+
+// custom probe inputs
+function applyCustom(){
+  const c=S.cp;
+  S.mode=c.type==='ut'?'ut':'paut';
+  $('mode').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.m===S.mode));
+  $('pautPanel').style.display=S.mode==='paut'?'block':'none';
+  $('utPanel').style.display=S.mode==='ut'?'block':'none';
+  $('apPaut').style.display=S.mode==='paut'?'block':'none';
+  $('apUt').style.display=S.mode==='ut'?'block':'none';
+  S.freq=c.freq;$('freq').value=c.freq;$('freqV').textContent=c.freq.toFixed(1).replace('.',',')+' MHz';
+  if(c.type==='paut'){
+    S.pitch=c.pitch;$('pitch').value=c.pitch;$('pitchV').textContent=c.pitch.toFixed(2).replace('.',',')+' mm';
+    if(S.el>c.el)S.el=c.el; $('el').max=c.el;$('el').value=S.el;$('elV').textContent=S.el;
+  } else {
+    S.dia=c.dia;$('dia').value=c.dia;$('diaV').textContent=c.dia+' mm';
+  }
+}
+$('cpType').addEventListener('change',e=>{
+  S.cp.type=e.target.value;
+  $('cpPautRow').style.display=S.cp.type==='paut'?'block':'none';
+  $('cpUtRow').style.display=S.cp.type==='ut'?'block':'none';
+  applyCustom();draw();
+});
+$('cpFreq').addEventListener('input',e=>{S.cp.freq=+e.target.value||5;applyCustom();draw();});
+$('cpEl').addEventListener('input',e=>{S.cp.el=+e.target.value||64;applyCustom();draw();});
+$('cpPitch').addEventListener('input',e=>{S.cp.pitch=+e.target.value||0.6;applyCustom();draw();});
+$('cpDia').addEventListener('input',e=>{S.cp.dia=+e.target.value||12;applyCustom();draw();});
+$('cpName').addEventListener('input',e=>{S.cp.name=e.target.value;$('probeNote').textContent=e.target.value;});
+
+// init default probe
+applyProbe(PROBES[0]); probeSel.value=0; $('probeNote').textContent=PROBES[0].name;
+updateSweepCtx();
+
+// ---- scan plan report ----
+function buildReport(fmt){
+  const L=S._last||{cov:0,root:0,cap:0,nb:0,ac:acoustics(),tfm:false};
+  const ac=L.ac;
+  const ver=zoneVerification(L.root,L.cap,L.cov);
+  const angs=angleTable();
+  const img=cv.toDataURL('image/png');
+  const g=id=>(document.getElementById(id)?.value||'').trim();
+  const now=new Date().toLocaleString('da-DK');
+  const geomTxt={plate:'Plade (butt)',pipe:'Rør ⌀'+S.od+' mm',tjoint:'T-samling'}[S.geom];
+  const methodTxt=S.mode==='paut'?('PAUT · '+S.scan.toUpperCase()):('UT konventionel · '+S.utAng+'°');
+  // technique descriptor — what is actually performed
+  let techTxt, techWarn='';
+  if(S.mode==='ut'){
+    techTxt = S.sweep? `Manuel skanning, sweep ${S.sweepRange} mm (raster vinkelret på søm)` : 'Fast position (enkelt vinkel — bemærk: konventionel UT kræver normalt skanning)';
+    if(!S.sweep) techWarn='Konventionel UT med én vinkel dækker kun fugen ved at sweepe proben. Dækningen herunder gælder kun den viste faste position.';
+  } else if(S.scan==='tfm'){
+    techTxt='TFM elektronisk rekonstruktion, fast position'+(S.sweep?` + linje-skanning ${S.sweepRange} mm`:'');
+  } else {
+    techTxt = S.sweep? `Elektronisk ${S.scan.toUpperCase()} + fysisk raster ${S.sweepRange} mm (atypisk for PAUT)` : `Elektronisk ${S.scan.toUpperCase()}, fast position (linje-skanning langs søm)`;
+    if(S.sweep) techWarn='Bemærk: ved PAUT dækkes fugen normalt elektronisk på fast position; fysisk raster på tværs er ikke standardteknik.';
+  }
+  const probeTxt=PROBES[S.probe]?.type==='custom'?S.cp.name:PROBES[S.probe]?.name;
+
+  const pf=v=>v.pass?'<span style="color:#15803d;font-weight:700">BESTÅET</span>':'<span style="color:#b91c1c;font-weight:700">REVIDÉR</span>';
+  const row=(z,v)=>`<tr><td>${z}</td><td>${v.pct.toFixed(1)} %</td><td>${pf(v)}</td></tr>`;
+
+  let angRows='';
+  if(angs.length){
+    angRows=angs.map(a=>`<tr><td>${a.angle.toFixed(0)}°${a.curveNote||''}</td><td>${a.halfSkip.toFixed(1)}</td><td>${a.fullSkip.toFixed(1)}</td><td>${a.bpHalf.toFixed(1)}</td><td>${a.bpFull.toFixed(1)}</td></tr>`).join('');
+  } else {
+    angRows='<tr><td colspan="5">TFM-rekonstruktion — ingen diskret vinkeltabel</td></tr>';
+  }
+
+  const html=`<!DOCTYPE html><html lang="da"><head><meta charset="utf-8">
+<title>${g('mTitle')||'Skanplan'}</title>
+<style>
+body{font-family:Arial,Helvetica,sans-serif;color:#1a1a1a;max-width:900px;margin:24px auto;padding:0 20px;font-size:13px;line-height:1.5}
+h1{font-size:20px;border-bottom:3px solid #1a8fc0;padding-bottom:8px;margin-bottom:4px}
+h2{font-size:14px;color:#1a8fc0;margin-top:24px;border-bottom:1px solid #ccc;padding-bottom:4px}
+.meta{display:grid;grid-template-columns:1fr 1fr;gap:4px 24px;margin:14px 0}
+.meta div{display:flex;justify-content:space-between;border-bottom:1px dotted #ccc;padding:3px 0}
+.meta b{color:#555;font-weight:600}
+table{border-collapse:collapse;width:100%;margin:10px 0;font-size:12px}
+th,td{border:1px solid #ccc;padding:6px 8px;text-align:left}
+th{background:#eef4f8}
+img{width:100%;border:1px solid #999;border-radius:4px;margin:10px 0}
+.foot{margin-top:30px;font-size:10px;color:#888;border-top:1px solid #ccc;padding-top:10px}
+.sig{margin-top:36px;display:grid;grid-template-columns:1fr 1fr;gap:40px}
+.sig div{border-top:1px solid #333;padding-top:4px;font-size:11px}
+@media print{body{margin:0}.noprint{display:none}}
+.btn{background:#1a8fc0;color:#fff;border:none;padding:10px 18px;border-radius:5px;cursor:pointer;font-size:13px}
+</style></head><body>
+<div class="noprint" style="text-align:right;margin-bottom:10px">
+  <button class="btn" onclick="window.print()">🖨 Print / Gem som PDF</button>
+</div>
+<h1>${g('mTitle')||'Skanplan'}</h1>
+<div style="color:#666">Genereret ${now}</div>
+
+<div class="meta">
+  <div><b>Sag / projekt</b><span>${g('mProj')||'—'}</span></div>
+  <div><b>Komponent</b><span>${g('mComp')||'—'}</span></div>
+  <div><b>WPS-nr.</b><span>${g('mWps')||'—'}</span></div>
+  <div><b>Materiale</b><span>${g('mMat')||'—'}</span></div>
+  <div><b>Operatør</b><span>${g('mOp')||'—'}</span></div>
+  <div><b>Certificering</b><span>${g('mCert')||'—'}</span></div>
+  <div><b>Reference-standard</b><span>${g('mStd')}</span></div>
+  <div><b>Acceptklasse / niveau</b><span>${g('mClass')||'—'}</span></div>
+</div>
+
+<h2>Geometri &amp; opsætning</h2>
+<table>
+<tr><th>Parameter</th><th>Værdi</th><th>Parameter</th><th>Værdi</th></tr>
+<tr><td>Samlingstype</td><td>${geomTxt}</td><td>Godstykkelse</td><td>${S.t} mm</td></tr>
+<tr><td>Fugevinkel</td><td>${S.bev}° (total)</td><td>Rod/land</td><td>${S.root} mm</td></tr>
+<tr><td>Metode</td><td>${methodTxt}</td><td>Probe</td><td>${probeTxt}</td></tr>
+<tr><td>Frekvens</td><td>${S.freq} MHz</td><td>Apertur D</td><td>${ac.D.toFixed(1)} mm</td></tr>
+<tr><td>Wedge-offset</td><td>${S.off} mm (${S.side})</td><td>Skip</td><td>${['½ (direkte)','full','2. hop'][S.skip]}</td></tr>
+<tr><td>Teknik</td><td colspan="3">${techTxt}</td></tr>
+${S.mode==='paut'&&S.scan==='sscan'?`<tr><td>Vinkelområde</td><td>${S.a1}–${S.a2}° / ${S.step}°</td><td>Aktive elementer</td><td>${S.el}</td></tr>`:''}
+</table>
+
+<h2>Lydfelt-verifikation</h2>
+<table>
+<tr><th>Bølgelængde λ (transversal)</th><th>Nærfelt N</th><th>Halvvinkel θ (−${S.dbLimit} dB)</th></tr>
+<tr><td>${ac.lambda.toFixed(2)} mm</td><td>${ac.N.toFixed(1)} mm</td><td>${(ac.halfAngle*180/Math.PI).toFixed(1)}°</td></tr>
+</table>
+<p style="font-size:11px;color:#666">N = D²/4λ · sinθ = ${ac.k}·λ/D. Bemærk: lydfeltet bør have N kortere end den dybde der inspiceres, så fjernfelts-divergens ikke degraderer opløsningen i målezonen.</p>
+
+<h2>Detekterbar fejlstørrelse (estimat)</h2>
+<table>
+<tr><th>Min. detekterbar reflektor</th><th>Strålebredde ved ½ t</th><th>Største mulige uopdagede fejl</th></tr>
+<tr><td>~${(L.det?L.det.minDetect:0).toFixed(1)} mm (≈ λ/2)</td><td>${(L.det?L.det.beamW:0).toFixed(1)} mm</td><td>${(L.det&&L.det.maxMissed>0.5)?`<span style="color:#b91c1c;font-weight:700">${L.det.maxMissed.toFixed(1)} mm</span>`:'<span style="color:#15803d">ingen sammenhængende blind zone</span>'}</td></tr>
+</table>
+<p style="font-size:11px;color:#666">Min. detekterbar reflektor er sat til diffraktionsgrænsen (~λ/2) — den teoretisk mindste der kan opløses. "Største mulige uopdagede fejl" er den højeste sammenhængende ikke-dækkede zone i tværsnittet; en planar fejl større end dette kunne ligge i en blind zone. Estimaterne er geometriske/akustiske, ikke kalibreret amplituderespons — faktisk registrérbar størrelse afhænger af reflektorens størrelse og orientering, materialedæmpning og stråledivergens. Disse afstandsafhængige tab korrigeres i praksis med DAC eller TCG, så vurderingen sker mod et ensartet referenceniveau.</p>
+
+<h2>Skip-distancer &amp; strålegang</h2>
+<table>
+<tr><th>Vinkel</th><th>½ skip (mm)</th><th>Full skip (mm)</th><th>BP ½ (mm)</th><th>BP full (mm)</th></tr>
+${angRows}
+</table>
+<p style="font-size:11px;color:#666">Overfladeprojektion fra indtrædelsespunkt. BP = strålegang (beam path) til hhv. ½ og full skip. PCS (probe centre separation) ved spejlteknik = full-skip-afstanden mellem to prober.</p>
+
+<h2>Dækningsverifikation${S.sweep?' (skannet)':' (fast position)'}</h2>
+${techWarn?`<p style="background:#fff4e5;border-left:4px solid #f0a23b;padding:8px 10px;font-size:11px;color:#7a4a00;margin:6px 0">⚠ ${techWarn}</p>`:''}
+<table>
+<tr><th>Zone</th><th>Dækning</th><th>Vurdering</th></tr>
+${row('Samlet fugevolumen',ver.volume)}
+${row('Rod-zone',ver.root)}
+${row('Cap-zone',ver.cap)}
+</table>
+<p style="font-size:11px;color:#666">Grundlag: ${S.sweep?`skanning over ${S.sweepRange} mm`:'fast probeposition'}. Kriterier: volumen ≥ ${S.accVol} %, rod ≥ ${S.accRoot} %, cap ≥ ${S.accCap} %. "REVIDÉR" betyder at probe-position, vinkelområde eller skip skal justeres. Verifikationen er geometrisk (2D-strålegang); endelig kvalificering kræver påvisning på reference-blok.</p>
+
+${S.flawOn&&L.flaw?`<h2>Fejl-respons (optimal detektionsvinkel)</h2>
+<table>
+<tr><th>Fejlposition</th><th>Orientering</th><th>Type</th><th>Bedste vinkel</th><th>Indfald</th><th>Rel. respons</th></tr>
+<tr><td>x=${S.flawX} mm · dybde ${S.flawD} mm</td><td>${S.flawAng}°</td><td>${({planar:'Planar',volumetric:'Volumetrisk',tip:'Tip-diffraktion'})[S.flawType]}</td><td>${L.flaw.angle.toFixed(0)}° ${L.flaw.side}</td><td>${L.flaw.incDeg.toFixed(0)}° fra normal</td><td>${(L.flaw.score*100).toFixed(0)}%</td></tr>
+</table>
+<p style="font-size:11px;color:#666">Respons-modellen er kvalitativ: planar fejl giver kraftigst spejl-/hjørnerefleks vinkelret på fladen, volumetriske spreder bredt, tip-diffraktion strejfer revnespidsen. Absolut amplitude (dB) skal bestemmes på reference-refleksioner — dette angiver kun den geometrisk gunstigste vinkel.</p>`:''}
+
+<h2>Tværsnit (dækningsplot)</h2>
+<img src="${img}" alt="Tværsnit">
+<p style="font-size:11px;color:#666">Grøn = dækket af lydfelt · Rød = ikke dækket · Orange kontur = fugevolumen · Blå = stråle-konvolutter (−${S.dbLimit} dB).</p>
+
+<div class="sig">
+  <div>Udført af / dato</div>
+  <div>Godkendt af / dato</div>
+</div>
+
+<div class="foot">
+Genereret med Beam Coverage (geometrisk 2D-simulator). Modellen medtager ikke akustisk dæmpning, mode-konvertering, out-of-plane divergens eller fokuserende focal laws. Skanplanen skal verificeres mod kvalificeret procedure og reference-blok før anvendelse. Reference: ${g('mStd')}.
+</div>
+</body></html>`;
+
+  const fname=(g('mTitle')||'skanplan').replace(/[^\w\-]+/g,'_');
+
+  if(fmt==='word'){
+    // Word-compatible HTML with Office namespace + .doc extension
+    const wordHtml=html.replace('<html lang="da">',
+      '<html xmlns:o="urn:schemas-microsoft-com:office:office" '+
+      'xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40" lang="da">')
+      .replace('</head>','<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View>'+
+      '<w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]--></head>')
+      .replace(/<div class="noprint"[\s\S]*?<\/div>/,''); // remove print button
+    const blob=new Blob(['\ufeff'+wordHtml],{type:'application/msword'});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url; a.download=fname+'.doc';
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),2000);
+    return;
+  }
+
+  // default: PDF/print — open in new tab with the print dialog ready
+  const w=window.open('','_blank');
+  if(w){w.document.write(html);w.document.close();}
+  else{
+    // popup blocked — fall back to download of the HTML
+    const blob=new Blob([html],{type:'text/html'});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url; a.download=fname+'.html';
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),2000);
+  }
+}
+$('reportPdfBtn').addEventListener('click',()=>buildReport('pdf'));
+$('reportWordBtn').addEventListener('click',()=>buildReport('word'));
+
+// mobile panel toggle
+$('panelBtn').addEventListener('click',()=>$('app').classList.toggle('open'));
+$('scrim').addEventListener('click',()=>$('app').classList.remove('open'));
+
+resize();
+})();
+</script>
+</body>
+</html>
